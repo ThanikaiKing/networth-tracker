@@ -29,9 +29,9 @@ export const SHEET_ROWS = {
   INVESTMENT_ACCOUNTS_END: 32,   // Row 32 (Aston grey) - expanded to include real estate
   INVESTMENT_SUBTOTAL: 35, // Row 36
   
-  // Other Assets (now empty since real estate moved to investments)
-  ASSETS_START: 39, // Row 40 
-  ASSETS_END: 41,   // Row 42 (but all empty now)
+  // Immovable / Other Assets (rows 40-49)
+  ASSETS_START: 39, // Row 40 (Edyar land)
+  ASSETS_END: 48,   // Row 49 (up to 10 asset items)
   ASSETS_SUBTOTAL: 50, // Row 51
   
   // Debt (rows 55-56)
@@ -134,12 +134,21 @@ export const extractInvestmentAccounts = (rawData: string[][], dateHeaders: stri
 export const extractAssets = (rawData: string[][], dateHeaders: string[]): Asset[] => {
   const assets: Asset[] = [];
   
-  for (let rowIndex = SHEET_ROWS.ASSETS_START; rowIndex <= SHEET_ROWS.ASSETS_END; rowIndex++) {
+  for (let rowIndex: number = SHEET_ROWS.ASSETS_START; rowIndex <= SHEET_ROWS.ASSETS_END; rowIndex++) {
     const row = rawData[rowIndex];
     if (!row) continue;
     
     const assetName = row[2]; // Column C contains asset names
     if (!assetName || assetName.trim() === '') continue;
+
+    // Skip Scarlett (Row 42) in immovable/other assets
+    const isScarlett = 
+      rowIndex === 41 || // Row 42 in 1-based indexing
+      assetName.trim().toLowerCase() === 'scarlett' || 
+      assetName.trim().toLowerCase().includes('scarlett');
+    if (isScarlett) {
+      continue;
+    }
     
     const values: number[] = [];
     
@@ -214,11 +223,11 @@ export const extractNetWorthData = (rawData: string[][]): NetWorthEntry[] => {
     
     const actualColIndex = SHEET_COLUMNS.DATA_START + colIndex;
     
-    // Extract all values for this month
-    const netWorth = parseIndianCurrency(rawData[SHEET_ROWS.NET_WORTH][actualColIndex]);
+    // Check if column has data based on net worth row in sheet
+    const rawNetWorth = parseIndianCurrency(rawData[SHEET_ROWS.NET_WORTH]?.[actualColIndex]);
     
     // Only process months with actual data
-    if (netWorth > 0) {
+    if (rawNetWorth > 0) {
       // Create account snapshots for this specific month
       const monthlyBankAccounts: BankAccount[] = bankAccounts.map(account => ({
         name: account.name,
@@ -240,29 +249,53 @@ export const extractNetWorthData = (rawData: string[][]): NetWorthEntry[] => {
         values: [debt.values[colIndex]] // Only the value for this month
       }));
 
+      const bankSubtotal = parseIndianCurrency(rawData[SHEET_ROWS.BANK_SUBTOTAL]?.[actualColIndex]);
+      const investmentSubtotal = parseIndianCurrency(rawData[SHEET_ROWS.INVESTMENT_SUBTOTAL]?.[actualColIndex]);
+
+      // Calculate other assets subtotal excluding Scarlett (Row 42)
+      const rawAssetsSubtotal = parseIndianCurrency(rawData[SHEET_ROWS.ASSETS_SUBTOTAL]?.[actualColIndex]);
+      const scarlettVal = rawData[41] ? parseIndianCurrency(rawData[41][actualColIndex]) : 0;
+      const calculatedFromAssets = monthlyAssets.reduce((sum, a) => sum + (a.values[0] || 0), 0);
+      const otherAssetsSubtotal = calculatedFromAssets > 0 ? calculatedFromAssets : Math.max(0, rawAssetsSubtotal - scarlettVal);
+
+      const debtSubtotal = Math.abs(parseIndianCurrency(rawData[SHEET_ROWS.DEBT_SUBTOTAL]?.[actualColIndex]));
+
+      const totalAssets = bankSubtotal + investmentSubtotal + otherAssetsSubtotal;
+      const totalDebt = debtSubtotal;
+      const netWorth = totalAssets - totalDebt;
+
       entries.push({
         date: dateStr,
         bankAccounts: {
-          subtotal: parseIndianCurrency(rawData[SHEET_ROWS.BANK_SUBTOTAL][actualColIndex]),
+          subtotal: bankSubtotal,
           accounts: monthlyBankAccounts
         },
         investments: {
-          subtotal: parseIndianCurrency(rawData[SHEET_ROWS.INVESTMENT_SUBTOTAL][actualColIndex]),
+          subtotal: investmentSubtotal,
           accounts: monthlyInvestmentAccounts
         },
         otherAssets: {
-          subtotal: parseIndianCurrency(rawData[SHEET_ROWS.ASSETS_SUBTOTAL][actualColIndex]),
+          subtotal: otherAssetsSubtotal,
           assets: monthlyAssets
         },
         debt: {
-          subtotal: Math.abs(parseIndianCurrency(rawData[SHEET_ROWS.DEBT_SUBTOTAL][actualColIndex])),
+          subtotal: debtSubtotal,
           debts: monthlyDebts
         },
-        totalAssets: parseIndianCurrency(rawData[SHEET_ROWS.TOTAL_ASSETS][actualColIndex]),
-        totalDebt: Math.abs(parseIndianCurrency(rawData[SHEET_ROWS.TOTAL_DEBT][actualColIndex])),
+        totalAssets,
+        totalDebt,
         netWorth,
-        monthOverMonthChange: parseIndianCurrency(rawData[SHEET_ROWS.MONTH_CHANGE][actualColIndex])
+        monthOverMonthChange: 0
       });
+    }
+  });
+
+  // Calculate month-over-month change based on net worth excluding Scarlett
+  entries.forEach((entry, index) => {
+    if (index === 0) {
+      entry.monthOverMonthChange = 0;
+    } else {
+      entry.monthOverMonthChange = entry.netWorth - entries[index - 1].netWorth;
     }
   });
   
@@ -287,34 +320,58 @@ export const extractNetWorthDataWithHistory = (rawData: string[][]): NetWorthEnt
     
     const actualColIndex = SHEET_COLUMNS.DATA_START + colIndex;
     
-    // Extract all values for this month
-    const netWorth = parseIndianCurrency(rawData[SHEET_ROWS.NET_WORTH][actualColIndex]);
+    // Check if column has data
+    const rawNetWorth = parseIndianCurrency(rawData[SHEET_ROWS.NET_WORTH]?.[actualColIndex]);
     
     // Only process months with actual data
-    if (netWorth > 0) {
+    if (rawNetWorth > 0) {
+      const bankSubtotal = parseIndianCurrency(rawData[SHEET_ROWS.BANK_SUBTOTAL]?.[actualColIndex]);
+      const investmentSubtotal = parseIndianCurrency(rawData[SHEET_ROWS.INVESTMENT_SUBTOTAL]?.[actualColIndex]);
+
+      // Calculate other assets subtotal excluding Scarlett (Row 42)
+      const rawAssetsSubtotal = parseIndianCurrency(rawData[SHEET_ROWS.ASSETS_SUBTOTAL]?.[actualColIndex]);
+      const scarlettVal = rawData[41] ? parseIndianCurrency(rawData[41][actualColIndex]) : 0;
+      const calculatedFromAssets = assets.reduce((sum, a) => sum + (a.values[colIndex] || 0), 0);
+      const otherAssetsSubtotal = calculatedFromAssets > 0 ? calculatedFromAssets : Math.max(0, rawAssetsSubtotal - scarlettVal);
+
+      const debtSubtotal = Math.abs(parseIndianCurrency(rawData[SHEET_ROWS.DEBT_SUBTOTAL]?.[actualColIndex]));
+
+      const totalAssets = bankSubtotal + investmentSubtotal + otherAssetsSubtotal;
+      const totalDebt = debtSubtotal;
+      const netWorth = totalAssets - totalDebt;
+
       entries.push({
         date: dateStr,
         bankAccounts: {
-          subtotal: parseIndianCurrency(rawData[SHEET_ROWS.BANK_SUBTOTAL][actualColIndex]),
+          subtotal: bankSubtotal,
           accounts: bankAccounts // Full historical data for analysis
         },
         investments: {
-          subtotal: parseIndianCurrency(rawData[SHEET_ROWS.INVESTMENT_SUBTOTAL][actualColIndex]),
+          subtotal: investmentSubtotal,
           accounts: investmentAccounts // Full historical data for analysis
         },
         otherAssets: {
-          subtotal: parseIndianCurrency(rawData[SHEET_ROWS.ASSETS_SUBTOTAL][actualColIndex]),
+          subtotal: otherAssetsSubtotal,
           assets: assets // Full historical data for analysis
         },
         debt: {
-          subtotal: Math.abs(parseIndianCurrency(rawData[SHEET_ROWS.DEBT_SUBTOTAL][actualColIndex])),
+          subtotal: debtSubtotal,
           debts: debts // Full historical data for analysis
         },
-        totalAssets: parseIndianCurrency(rawData[SHEET_ROWS.TOTAL_ASSETS][actualColIndex]),
-        totalDebt: Math.abs(parseIndianCurrency(rawData[SHEET_ROWS.TOTAL_DEBT][actualColIndex])),
+        totalAssets,
+        totalDebt,
         netWorth,
-        monthOverMonthChange: parseIndianCurrency(rawData[SHEET_ROWS.MONTH_CHANGE][actualColIndex])
+        monthOverMonthChange: 0
       });
+    }
+  });
+
+  // Calculate month-over-month change based on net worth excluding Scarlett
+  entries.forEach((entry, index) => {
+    if (index === 0) {
+      entry.monthOverMonthChange = 0;
+    } else {
+      entry.monthOverMonthChange = entry.netWorth - entries[index - 1].netWorth;
     }
   });
   
