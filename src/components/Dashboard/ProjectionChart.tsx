@@ -1,435 +1,193 @@
-// ProjectionChart component showing historical and projected net worth with all scenarios
+// Net worth projection: history in ink, three scenarios ahead, moderate leads
 
 'use client';
 
-import React, { useEffect, useRef, useMemo } from 'react';
-import {
-  Chart as ChartJS,
-  CategoryScale,
-  LinearScale,
-  PointElement,
-  LineElement,
-  Title,
-  Tooltip,
-  Legend,
-  TimeScale,
-  TooltipItem,
-} from 'chart.js';
+import React, { useMemo } from 'react';
+import { Chart as ChartJS, TimeScale, TooltipItem } from 'chart.js';
 import 'chartjs-adapter-date-fns';
 import { Line } from 'react-chartjs-2';
-import { ChartDataPoint, NetWorthEntry, ProjectionResult } from '@/lib/types';
+import { NetWorthEntry, ProjectionResult } from '@/lib/types';
 import { SkeletonChart } from '@/components/common/LoadingSpinner';
-import { formatCurrency } from '@/lib/utils';
+import { EmptyState, LegendItem, Panel } from '@/components/ui/primitives';
+import { C, applyChartDefaults, axisY, horizonTick, lineBase, tooltipStyle } from '@/lib/chartTheme';
+import { inr, inrShort, signedPct } from '@/lib/format';
 
-// Register Chart.js components
-ChartJS.register(
-  CategoryScale,
-  LinearScale,
-  PointElement,
-  LineElement,
-  Title,
-  Tooltip,
-  Legend,
-  TimeScale
-);
+ChartJS.register(TimeScale);
+applyChartDefaults();
 
-// Set default device pixel ratio for crisp rendering
-ChartJS.defaults.devicePixelRatio = 2;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-// Updated props interface - no longer needs selectedScenario
-interface ProjectionChartComponentProps {
+/** "Apr, 2025" → "2025-04" so the time scale can read it */
+const toISOMonth = (date: string): string => {
+  const [mon, year] = date.replace(',', '').split(/\s+/);
+  const m = MONTHS.indexOf(mon);
+  return m >= 0 && year ? `${year}-${String(m + 1).padStart(2, '0')}` : date;
+};
+
+export const SCENARIOS = [
+  { name: 'conservative', label: 'Conservative', share: '70%', color: C.steps[2], width: 1.5 },
+  { name: 'moderate', label: 'Moderate', share: '100%', color: C.accent, width: 2 },
+  { name: 'aggressive', label: 'Aggressive', share: '130%', color: C.steps[0], width: 1.5 },
+] as const;
+
+interface Props {
   data: NetWorthEntry[];
   projectionResult: ProjectionResult | null;
   isLoading: boolean;
 }
 
-export const ProjectionChart: React.FC<ProjectionChartComponentProps> = ({
-  data,
-  projectionResult,
-  isLoading
-}) => {
-  const chartRef = useRef<ChartJS<'line', ChartDataPoint[], string>>(null);
-
-  // Cleanup chart on unmount
-  useEffect(() => {
-    const chart = chartRef.current;
-    return () => {
-      if (chart) {
-        chart.destroy();
-      }
-    };
-  }, []);
-
-  const chartConfig = useMemo(() => {
+export const ProjectionChart: React.FC<Props> = ({ data, projectionResult, isLoading }) => {
+  const chart = useMemo(() => {
     if (isLoading || !data.length || !projectionResult) return null;
 
-    // Combine historical and projection data
-    const historicalPoints: ChartDataPoint[] = data.map(entry => ({
-      x: entry.date,
-      y: entry.netWorth
-    }));
+    const historical = data.map((e) => ({ x: toISOMonth(e.date), y: e.netWorth }));
+    const last = historical[historical.length - 1];
 
-    // Get all three scenarios
-    const conservativeScenario = projectionResult.scenarios.find(s => s.name === 'conservative');
-    const moderateScenario = projectionResult.scenarios.find(s => s.name === 'moderate');
-    const aggressiveScenario = projectionResult.scenarios.find(s => s.name === 'aggressive');
+    const datasets = [
+      {
+        label: 'Actual',
+        data: historical,
+        borderColor: C.text,
+        backgroundColor: C.text,
+        borderWidth: 2,
+        tension: 0.35,
+        pointRadius: 0,
+        pointHoverRadius: 4,
+        pointHoverBackgroundColor: C.text,
+        pointHoverBorderColor: C.card,
+        fill: false,
+      },
+      ...SCENARIOS.map((s) => {
+        const scenario = projectionResult.scenarios.find((p) => p.name === s.name);
+        return {
+          label: s.label,
+          // Start each scenario at today's figure so the lines branch from the same point
+          data: [last, ...(scenario?.data.map((p) => ({ x: p.x, y: p.y })) || [])],
+          borderColor: s.color,
+          backgroundColor: s.color,
+          borderWidth: s.width,
+          borderDash: [6, 4],
+          tension: 0.35,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          pointHoverBackgroundColor: s.color,
+          pointHoverBorderColor: C.card,
+          fill: false,
+        };
+      }),
+    ];
 
-    const conservativePoints: ChartDataPoint[] = conservativeScenario?.data.map(point => ({
-      x: point.x,
-      y: point.y
-    })) || [];
-
-    const moderatePoints: ChartDataPoint[] = moderateScenario?.data.map(point => ({
-      x: point.x,
-      y: point.y
-    })) || [];
-
-    const aggressivePoints: ChartDataPoint[] = aggressiveScenario?.data.map(point => ({
-      x: point.x,
-      y: point.y
-    })) || [];
-
-    // Dark theme colors
-    const colors = {
-      historical: 'oklch(0.68 0.18 220)',  // Blue
-      conservative: 'oklch(0.65 0.22 25)', // Rose
-      moderate: 'oklch(0.75 0.18 85)',     // Amber
-      aggressive: 'oklch(0.72 0.19 165)',  // Emerald
-    };
+    const [y, m] = last.x.split('-').map(Number);
+    const todayTs = new Date(y, (m || 1) - 1, 1).getTime();
 
     return {
-      data: {
-        datasets: [
-          {
-            label: 'Historical Net Worth',
-            data: historicalPoints,
-            borderColor: colors.historical,
-            backgroundColor: 'oklch(0.68 0.18 220 / 0.15)',
-            borderWidth: 2.5,
-            pointRadius: 3,
-            pointHoverRadius: 5,
-            pointBackgroundColor: colors.historical,
-            pointBorderColor: 'oklch(0.997 0.003 80)',
-            pointBorderWidth: 2,
-            tension: 0.4,
-            fill: false,
-          },
-          {
-            label: 'Conservative',
-            data: conservativePoints,
-            borderColor: colors.conservative,
-            backgroundColor: 'oklch(0.65 0.22 25 / 0.05)',
-            borderWidth: 2,
-            borderDash: [8, 5],
-            pointRadius: 0,
-            pointHoverRadius: 4,
-            pointBackgroundColor: colors.conservative,
-            pointBorderColor: 'oklch(0.997 0.003 80)',
-            pointBorderWidth: 1,
-            tension: 0.4,
-            fill: false,
-          },
-          {
-            label: 'Moderate',
-            data: moderatePoints,
-            borderColor: colors.moderate,
-            backgroundColor: 'oklch(0.75 0.18 85 / 0.05)',
-            borderWidth: 2,
-            borderDash: [8, 5],
-            pointRadius: 0,
-            pointHoverRadius: 4,
-            pointBackgroundColor: colors.moderate,
-            pointBorderColor: 'oklch(0.997 0.003 80)',
-            pointBorderWidth: 1,
-            tension: 0.4,
-            fill: false,
-          },
-          {
-            label: 'Aggressive',
-            data: aggressivePoints,
-            borderColor: colors.aggressive,
-            backgroundColor: 'oklch(0.72 0.19 165 / 0.05)',
-            borderWidth: 2,
-            borderDash: [8, 5],
-            pointRadius: 0,
-            pointHoverRadius: 4,
-            pointBackgroundColor: colors.aggressive,
-            pointBorderColor: 'oklch(0.997 0.003 80)',
-            pointBorderWidth: 1,
-            tension: 0.4,
-            fill: false,
-          }
-        ]
-      },
+      tick: horizonTick({ at: todayTs, label: 'Today', pointIndex: historical.length - 1, datasetIndex: 0 }),
+      data: { datasets },
       options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        devicePixelRatio: 2,
-        interaction: {
-          intersect: false,
-          mode: 'index' as const,
-        },
+        ...lineBase,
         scales: {
           x: {
             type: 'time' as const,
-            time: {
-              unit: 'month' as const,
-              displayFormats: {
-                month: 'MMM yyyy'
-              }
-            },
-            title: {
-              display: true,
-              text: 'Time Period',
-              font: {
-                size: 11,
-                weight: 500 as const
-              },
-              color: 'oklch(0.52 0.02 75)'
-            },
-            grid: {
-              color: 'oklch(0.875 0.013 80)'
-            },
-            ticks: {
-              color: 'oklch(0.52 0.02 75)',
-              font: {
-                size: 10
-              }
-            }
+            time: { unit: 'year' as const, displayFormats: { year: 'yyyy', month: 'MMM yyyy' } },
+            grid: { display: false },
+            border: { color: C.hairline },
+            ticks: { color: C.muted, maxRotation: 0, autoSkip: true, maxTicksLimit: 8, padding: 8 },
           },
-          y: {
-            beginAtZero: false,
-            title: {
-              display: true,
-              text: 'Net Worth (₹)',
-              font: {
-                size: 11,
-                weight: 500 as const
-              },
-              color: 'oklch(0.52 0.02 75)'
-            },
-            grid: {
-              color: 'oklch(0.875 0.013 80)'
-            },
-            ticks: {
-              color: 'oklch(0.52 0.02 75)',
-              font: {
-                size: 10
-              },
-              callback: function(value: string | number) {
-                return formatCurrency(value as number);
-              }
-            }
-          }
+          y: axisY({ beginAtZero: false }),
         },
         plugins: {
+          legend: { display: false },
           tooltip: {
-            backgroundColor: 'oklch(0.18 0.025 60)',
-            titleColor: 'oklch(0.92 0.006 80)',
-            bodyColor: 'oklch(0.78 0.01 80)',
-            borderColor: 'oklch(0.4 0.02 260)',
-            borderWidth: 1,
-            cornerRadius: 12,
-            padding: 12,
-            displayColors: true,
+            ...tooltipStyle(),
+            itemSort: (a: TooltipItem<'line'>, b: TooltipItem<'line'>) => b.parsed.y - a.parsed.y,
             callbacks: {
-              title: function(context: TooltipItem<'line'>[]) {
-                const dataPoint = context[0];
-                const date = new Date(dataPoint.parsed.x);
-                return date.toLocaleDateString('en-IN', { 
-                  year: 'numeric', 
-                  month: 'short' 
-                });
-              },
-              label: function(context: TooltipItem<'line'>) {
-                const label = context.dataset.label || '';
-                const value = formatCurrency(context.parsed.y);
-                return `${label}: ${value}`;
-              }
-            }
+              title: (items: TooltipItem<'line'>[]) =>
+                new Date(items[0].parsed.x).toLocaleDateString('en-IN', { year: 'numeric', month: 'short' }),
+              label: (ctx: TooltipItem<'line'>) => ` ${ctx.dataset.label}  ${inrShort(ctx.parsed.y)}`,
+            },
           },
-          legend: {
-            position: 'top' as const,
-            labels: {
-              usePointStyle: true,
-              padding: 20,
-              color: 'oklch(0.52 0.02 75)',
-              font: {
-                size: 11
-              }
-            }
-          }
-        }
-      }
+        },
+      },
     };
   }, [data, projectionResult, isLoading]);
 
-  if (isLoading) {
-    return <SkeletonChart className="h-96" />;
-  }
+  if (isLoading) return <SkeletonChart className="h-[520px]" />;
 
   if (!data || data.length === 0) {
-    return (
-      <div className="glass-card rounded-2xl p-6 h-96">
-        <div className="flex items-center justify-center h-full">
-          <div className="text-center">
-            <div className="mx-auto flex items-center justify-center h-16 w-16 rounded-2xl glass mb-4">
-              <svg
-                className="h-8 w-8 text-muted-foreground"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={1.5}
-                  d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"
-                />
-              </svg>
-            </div>
-            <h3 className="text-sm font-medium text-foreground mb-1">No Projection Data</h3>
-            <p className="text-sm text-muted-foreground">
-              No historical data available for projection calculations.
-            </p>
-          </div>
-        </div>
-      </div>
-    );
+    return <EmptyState title="No history to project from" body="Net worth history is needed for a projection." />;
   }
 
-  if (!projectionResult) {
-    return (
-      <div className="glass-card rounded-2xl p-6 h-96">
-        <div className="flex items-center justify-center h-full">
-          <div className="text-center">
-            <div className="mx-auto flex items-center justify-center h-16 w-16 rounded-2xl bg-chart-4/10 mb-4">
-              <svg
-                className="h-8 w-8 text-chart-4"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z"
-                />
-              </svg>
-            </div>
-            <h3 className="text-sm font-medium text-foreground mb-1">Unable to Calculate Projections</h3>
-            <p className="text-sm text-muted-foreground">
-              Insufficient data for reliable projections.
-            </p>
-          </div>
-        </div>
-      </div>
-    );
+  if (!projectionResult || !chart) {
+    return <EmptyState title="Projection unavailable" body="There is not enough history for a reliable projection." />;
   }
 
-  // Get final values for all scenarios
-  const conservativeFinal = projectionResult.scenarios.find(s => s.name === 'conservative')?.data.slice(-1)[0]?.y || 0;
-  const moderateFinal = projectionResult.scenarios.find(s => s.name === 'moderate')?.data.slice(-1)[0]?.y || 0;
-  const aggressiveFinal = projectionResult.scenarios.find(s => s.name === 'aggressive')?.data.slice(-1)[0]?.y || 0;
+  const years = projectionResult.projectionPeriodYears;
+  const current = projectionResult.summary.currentNetWorth;
 
   return (
-    <div className="glass-card rounded-2xl p-6 hover-lift transition-all duration-300">
-      {/* Chart Header */}
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
-            <div className="w-1 h-5 rounded-full bg-gradient-to-b from-chart-2 to-primary"></div>
-            Net Worth Projection
-          </h2>
-          <p className="text-sm text-muted-foreground mt-1">
-            Historical data with {projectionResult.projectionPeriodYears}-year projections
-          </p>
+    <Panel
+      title="Net worth ahead"
+      description={`History, then ${years} ${years === 1 ? 'year' : 'years'} of projection`}
+      meta={
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
+          <LegendItem color={C.text} label="Actual" />
+          {SCENARIOS.map((s) => (
+            <LegendItem key={s.name} color={s.color} label={s.label} dashed />
+          ))}
         </div>
-        
-        {/* Chart Legend */}
-        <div className="hidden md:flex items-center space-x-3 text-xs">
-          <div className="flex items-center space-x-1.5 px-2 py-1 rounded-full glass">
-            <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: 'oklch(0.68 0.18 220)' }}></div>
-            <span className="text-muted-foreground">Historical</span>
-          </div>
-          <div className="flex items-center space-x-1.5 px-2 py-1 rounded-full glass">
-            <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: 'oklch(0.65 0.22 25)' }}></div>
-            <span className="text-muted-foreground">Conservative</span>
-          </div>
-          <div className="flex items-center space-x-1.5 px-2 py-1 rounded-full glass">
-            <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: 'oklch(0.75 0.18 85)' }}></div>
-            <span className="text-muted-foreground">Moderate</span>
-          </div>
-          <div className="flex items-center space-x-1.5 px-2 py-1 rounded-full glass">
-            <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: 'oklch(0.72 0.19 165)' }}></div>
-            <span className="text-muted-foreground">Aggressive</span>
-          </div>
-        </div>
+      }
+    >
+      <div className="relative h-[340px]">
+        <Line data={chart.data} options={chart.options} plugins={[chart.tick]} />
       </div>
 
-      {/* Chart Container */}
-      <div className="relative h-96">
-        {chartConfig && (
-          <Line
-            ref={chartRef}
-            data={chartConfig.data}
-            options={chartConfig.options}
-          />
-        )}
+      {/* Scenario comparison */}
+      <div className="hairline-t mt-6 overflow-x-auto pt-2">
+        <table className="w-full min-w-[560px] text-left">
+          <thead>
+            <tr className="text-[12px] text-muted-foreground">
+              <th className="h-10 font-normal">Scenario</th>
+              <th className="h-10 text-right font-normal">Of past growth</th>
+              <th className="h-10 text-right font-normal">In {years} years</th>
+              <th className="h-10 text-right font-normal">Change</th>
+              <th className="h-10 text-right font-normal">Confidence</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="border-t border-border">
+              <td className="h-11 text-secondary-foreground">Today</td>
+              <td className="num h-11 text-right text-muted-foreground">—</td>
+              <td className="num h-11 text-right text-foreground">{inr(current)}</td>
+              <td className="num h-11 text-right text-muted-foreground">—</td>
+              <td className="num h-11 text-right text-muted-foreground">—</td>
+            </tr>
+            {SCENARIOS.map((s) => {
+              const scenario = projectionResult.scenarios.find((p) => p.name === s.name);
+              const final = scenario?.data[scenario.data.length - 1]?.y || 0;
+              const change = current > 0 ? ((final - current) / current) * 100 : 0;
+              const lead = s.name === 'moderate';
+              return (
+                <tr key={s.name} className="border-t border-border">
+                  <td className="h-11">
+                    <span className="inline-flex items-center gap-2 text-foreground">
+                      <span className="dot" style={{ background: s.color }} />
+                      {s.label}
+                    </span>
+                  </td>
+                  <td className="num h-11 text-right text-muted-foreground">{s.share}</td>
+                  <td className={`num h-11 text-right ${lead ? 'text-accent' : 'text-foreground'}`}>
+                    {inrShort(final)}
+                  </td>
+                  <td className="num h-11 text-right text-secondary-foreground">{signedPct(change)}</td>
+                  <td className="num h-11 text-right text-secondary-foreground">
+                    {scenario ? `${scenario.confidenceLevel}%` : '—'}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
-
-      {/* Chart Footer - Scenario Comparison */}
-      <div className="mt-6 pt-4 border-t border-border/30">
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
-          <div className="flex items-center space-x-3">
-            <div className="p-2 rounded-lg bg-chart-2/10">
-              <svg className="w-4 h-4 text-chart-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1" />
-              </svg>
-            </div>
-            <div>
-              <span className="text-muted-foreground/70 text-xs">Current</span>
-              <p className="font-medium text-foreground tabular-nums">
-                {formatCurrency(projectionResult.summary.currentNetWorth)}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center space-x-3">
-            <div className="p-2 rounded-lg bg-chart-5/10">
-              <div className="w-4 h-4 rounded-full" style={{ backgroundColor: 'oklch(0.65 0.22 25)' }}></div>
-            </div>
-            <div>
-              <span className="text-muted-foreground/70 text-xs">Conservative ({projectionResult.projectionPeriodYears}Y)</span>
-              <p className="font-medium text-chart-5 tabular-nums">
-                {formatCurrency(conservativeFinal)}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center space-x-3">
-            <div className="p-2 rounded-lg bg-chart-4/10">
-              <div className="w-4 h-4 rounded-full" style={{ backgroundColor: 'oklch(0.75 0.18 85)' }}></div>
-            </div>
-            <div>
-              <span className="text-muted-foreground/70 text-xs">Moderate ({projectionResult.projectionPeriodYears}Y)</span>
-              <p className="font-medium text-chart-4 tabular-nums">
-                {formatCurrency(moderateFinal)}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center space-x-3">
-            <div className="p-2 rounded-lg bg-primary/10">
-              <div className="w-4 h-4 rounded-full" style={{ backgroundColor: 'oklch(0.72 0.19 165)' }}></div>
-            </div>
-            <div>
-              <span className="text-muted-foreground/70 text-xs">Aggressive ({projectionResult.projectionPeriodYears}Y)</span>
-              <p className="font-medium text-primary tabular-nums">
-                {formatCurrency(aggressiveFinal)}
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+    </Panel>
   );
 };

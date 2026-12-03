@@ -2,118 +2,61 @@
 
 import React from 'react';
 import { MetricsCardsProps } from '@/lib/types';
-import { formatCurrency, formatPercentage } from '@/lib/utils';
+import { SkeletonCard } from '@/components/common/LoadingSpinner';
+import { Stat } from '@/components/ui/primitives';
+import { inr, signedPct, signedShort } from '@/lib/format';
 
-interface MetricCardProps {
-  title: string;
-  value: string;
-  subtitle?: string;
-  trend?: 'up' | 'down' | 'neutral';
-  trendValue?: string;
-  accentClass?: string;
-  isLoading?: boolean;
+interface Props extends MetricsCardsProps {
+  since?: string;
+  assets?: number;
+  debt?: number;
 }
 
-const MetricCard: React.FC<MetricCardProps> = ({
-  title,
-  value,
-  subtitle,
-  trend = 'neutral',
-  trendValue,
-  accentClass = 'accent-green',
-  isLoading = false,
-}) => {
-  if (isLoading) {
-    return (
-      <div className={`card ${accentClass} p-5`}>
-        <div className="animate-pulse space-y-3">
-          <div className="h-3 bg-muted rounded w-2/5" />
-          <div className="h-9 bg-muted rounded w-3/4" />
-          <div className="h-3 bg-muted rounded w-1/2" />
-          <div className="pt-2">
-            <div className="h-5 bg-muted rounded w-24" />
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  const badgeClass =
-    trend === 'up' ? 'badge-positive' : trend === 'down' ? 'badge-negative' : 'badge-neutral';
-
-  const trendArrow =
-    trend === 'up' ? '↑' : trend === 'down' ? '↓' : '→';
-
-  return (
-    <div className={`card ${accentClass} p-5 hover-lift`}>
-      <p className="text-[11px] uppercase tracking-[0.14em] text-muted-foreground font-medium mb-2">
-        {title}
-      </p>
-
-      <p className="text-[1.7rem] sm:text-[2.1rem] font-bold leading-none text-foreground tabular-nums" style={{ fontFamily: 'var(--font-mono)' }}>
-        {value}
-      </p>
-
-      {subtitle && (
-        <p className="text-xs text-muted-foreground mt-1.5">{subtitle}</p>
-      )}
-
-      {trendValue && (
-        <div className="mt-4 pt-3 border-t border-border/60 flex items-center justify-between">
-          <span
-            className={`inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full ${badgeClass}`}
-          >
-            <span>{trendArrow}</span>
-            <span className="tabular-nums">{trendValue}</span>
-          </span>
-          <span className="text-[11px] text-muted-foreground/60">vs start of period</span>
-        </div>
-      )}
-    </div>
-  );
-};
-
-export const MetricsCards: React.FC<MetricsCardsProps> = ({
+export const MetricsCards: React.FC<Props> = ({
   currentNetWorth,
   totalGrowth,
   growthRate,
   isLoading,
+  since,
+  assets,
+  debt,
 }) => {
-  const getTrend = (value: number): 'up' | 'down' | 'neutral' => {
-    if (value > 0) return 'up';
-    if (value < 0) return 'down';
-    return 'neutral';
-  };
+  if (isLoading) {
+    return (
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <SkeletonCard className="sm:col-span-2" />
+        <SkeletonCard />
+        <SkeletonCard />
+      </div>
+    );
+  }
+
+  const vs = since ? `since ${since}` : 'over this period';
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-      <MetricCard
-        title="Current Net Worth"
-        value={formatCurrency(currentNetWorth)}
-        subtitle="Total assets minus liabilities"
-        accentClass="accent-green"
-        isLoading={isLoading}
-      />
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="panel p-6 sm:col-span-2">
+        <Stat label="Net worth" value={inr(currentNetWorth)} size="lg" valueClassName="text-accent" />
+        {assets !== undefined && debt !== undefined && (
+          <p className="mt-3 text-[13px] text-muted-foreground">
+            Assets <span className="num text-secondary-foreground">{inr(assets)}</span>
+            <span className="mx-2">·</span>
+            Debt <span className="num text-secondary-foreground">{inr(debt)}</span>
+          </p>
+        )}
+      </div>
 
-      <MetricCard
-        title="Total Growth"
-        value={formatCurrency(Math.abs(totalGrowth))}
-        subtitle="Absolute change in net worth"
-        trend={getTrend(totalGrowth)}
-        trendValue={formatCurrency(totalGrowth)}
-        accentClass="accent-amber"
-        isLoading={isLoading}
-      />
+      <div className="panel p-6">
+        <Stat label="Growth" value={signedShort(totalGrowth)}>
+          <p className="mt-3 text-[13px] text-muted-foreground">{vs}</p>
+        </Stat>
+      </div>
 
-      <MetricCard
-        title="Growth Rate"
-        value={formatPercentage(Math.abs(growthRate))}
-        subtitle="Percentage change in net worth"
-        trend={getTrend(growthRate)}
-        trendValue={formatPercentage(growthRate)}
-        accentClass="accent-blue"
-        isLoading={isLoading}
-      />
+      <div className="panel p-6">
+        <Stat label="Growth rate" value={signedPct(growthRate)}>
+          <p className="mt-3 text-[13px] text-muted-foreground">{vs}</p>
+        </Stat>
+      </div>
     </div>
   );
 };

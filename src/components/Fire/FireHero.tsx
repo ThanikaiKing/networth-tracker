@@ -1,11 +1,11 @@
-// FireHero - Horizon & accumulation overview hero
+// FireHero — the road to FIRE (accumulation view)
 
 'use client';
 
 import React from 'react';
 import { FireCalculationResult } from '@/lib/fireTypes';
-import { formatCurrency, formatCurrencyShort } from '@/lib/utils';
-import { Calendar, Target, DollarSign, ArrowUpRight } from 'lucide-react';
+import { Segmented, Stat } from '@/components/ui/primitives';
+import { inr, inrShort } from '@/lib/format';
 
 interface FireHeroProps {
   calculation: FireCalculationResult;
@@ -13,11 +13,24 @@ interface FireHeroProps {
   isAccumulationMode: boolean;
 }
 
-export const FireHero: React.FC<FireHeroProps> = ({
-  calculation,
-  onSwitchMode,
+export const FireModeToggle: React.FC<{ isAccumulationMode: boolean; onSwitchMode?: () => void }> = ({
   isAccumulationMode,
-}) => {
+  onSwitchMode,
+}) => (
+  <Segmented
+    label="View"
+    options={[
+      { value: 'after', label: 'After FIRE' },
+      { value: 'road', label: 'Road to FIRE' },
+    ]}
+    value={isAccumulationMode ? 'road' : 'after'}
+    onChange={(v) => {
+      if ((v === 'road') !== isAccumulationMode) onSwitchMode?.();
+    }}
+  />
+);
+
+export const FireHero: React.FC<FireHeroProps> = ({ calculation, onSwitchMode, isAccumulationMode }) => {
   const {
     standardFireNumber,
     currentProgressPercentage,
@@ -29,133 +42,74 @@ export const FireHero: React.FC<FireHeroProps> = ({
     parameters,
   } = calculation;
 
+  const progress = Math.min(100, currentProgressPercentage);
+
   return (
-    <div className="relative overflow-hidden rounded-3xl border border-border bg-gradient-to-br from-card via-card to-secondary/30 p-6 sm:p-8 md:p-10 shadow-sm">
-      <div className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-chart-2/10 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-24 -left-24 h-96 w-96 rounded-full bg-primary/10 blur-3xl" />
-
-      {/* Top Banner Row */}
-      <div className="relative flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-6 border-b border-border/60">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-chart-2/15 text-chart-2 border border-chart-2/25">
-              <Target className="h-3 w-3" />
-              FIRE Horizon Analysis
-            </span>
-            <span className="text-xs font-mono text-muted-foreground">
-              {(currentProgressPercentage).toFixed(1)}% Completed
-            </span>
-          </div>
-          <h1
-            className="text-2xl sm:text-3xl md:text-4xl font-semibold tracking-tight text-foreground mt-1 font-display"
-            style={{ fontFamily: 'var(--font-display)' }}
-          >
-            {isFireAchieved
-              ? 'Freedom Target Reached'
-              : `Freedom Horizon: ${yearsToFire} Years`}
+    <div>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="max-w-2xl">
+          <h1 className="text-[28px] font-medium leading-9 text-foreground">
+            {isFireAchieved ? 'FIRE target reached' : `Financial freedom in ${yearsToFire} years`}
           </h1>
+          <p className="mt-2 text-[15px] leading-6 text-secondary-foreground">
+            {isFireAchieved ? (
+              <>
+                The portfolio has passed the standard FIRE target of{' '}
+                <span className="num text-foreground">{inr(standardFireNumber)}</span>.
+              </>
+            ) : (
+              <>
+                On current savings and returns, the portfolio crosses the FIRE target in{' '}
+                <span className="text-foreground">{projectedFireDate}</span>, at age{' '}
+                <span className="num text-foreground">{projectedFireAge}</span>.
+              </>
+            )}
+          </p>
         </div>
-
-        {/* View Switcher Pill */}
-        <div className="flex items-center gap-2 self-start md:self-auto bg-muted/50 p-1 rounded-xl border border-border">
-          <button
-            onClick={() => onSwitchMode && isAccumulationMode && onSwitchMode()}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-              !isAccumulationMode
-                ? 'bg-primary text-primary-foreground shadow-sm'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            Freedom Celebration
-          </button>
-          <button
-            onClick={() => onSwitchMode && !isAccumulationMode && onSwitchMode()}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-              isAccumulationMode
-                ? 'bg-primary text-primary-foreground shadow-sm'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            Horizon Trajectory
-          </button>
-        </div>
+        <FireModeToggle isAccumulationMode={isAccumulationMode} onSwitchMode={onSwitchMode} />
       </div>
 
-      {/* Description */}
-      <div className="relative mt-6 mb-8 max-w-3xl">
-        <p className="text-base sm:text-lg text-foreground/90 font-sans leading-relaxed">
-          {isFireAchieved ? (
-            <span>
-              Congratulations! Your current investment portfolio has surpassed your Standard FIRE threshold of{' '}
-              <span className="font-semibold text-foreground font-mono">
-                {formatCurrency(standardFireNumber)}
-              </span>
-              . You have achieved full financial sovereignty.
-            </span>
-          ) : (
-            <span>
-              At your current trajectory and parameters, your portfolio is on track to cross your FIRE target in{' '}
-              <span className="font-semibold text-foreground">
-                {projectedFireDate} (Age {projectedFireAge})
-              </span>
-              .
-            </span>
-          )}
-        </p>
-      </div>
-
-      {/* 4 Cards */}
-      <div className="relative grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
-        <div className="glass-card rounded-2xl p-5 hover-lift">
-          <div className="flex items-center justify-between text-muted-foreground text-xs font-medium uppercase tracking-wider mb-2">
-            <span>Standard FIRE Target</span>
-            <Target className="h-4 w-4 text-primary" />
+      <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="panel p-6 sm:col-span-2">
+          <Stat
+            label="Projected FIRE date"
+            value={isFireAchieved ? 'Reached' : projectedFireDate}
+            size="lg"
+            valueClassName="text-accent"
+          />
+          <div className="mt-6">
+            <div className="flex items-baseline justify-between text-[13px]">
+              <span className="text-muted-foreground">Progress to target</span>
+              <span className="num text-foreground">{currentProgressPercentage.toFixed(1)}%</span>
+            </div>
+            <div className="mt-2 h-1 rounded-sm bg-muted">
+              <div className="h-1 rounded-sm bg-accent" style={{ width: `${progress}%` }} />
+            </div>
           </div>
-          <div className="text-2xl sm:text-3xl font-bold font-mono text-foreground tracking-tight">
-            {formatCurrencyShort(standardFireNumber)}
-          </div>
-          <p className="text-xs text-muted-foreground mt-1">
-            {calculation.swrMultiplier}x annual expenses
-          </p>
         </div>
 
-        <div className="glass-card rounded-2xl p-5 hover-lift">
-          <div className="flex items-center justify-between text-muted-foreground text-xs font-medium uppercase tracking-wider mb-2">
-            <span>Current Portfolio</span>
-            <DollarSign className="h-4 w-4 text-chart-2" />
-          </div>
-          <div className="text-2xl sm:text-3xl font-bold font-mono text-foreground tracking-tight">
-            {formatCurrencyShort(parameters.currentPortfolio)}
-          </div>
-          <p className="text-xs text-muted-foreground mt-1">
-            {(currentProgressPercentage).toFixed(1)}% of target
-          </p>
+        <div className="panel p-6">
+          <Stat label="FIRE target" value={inrShort(standardFireNumber)}>
+            <p className="mt-3 text-[13px] text-muted-foreground">
+              <span className="num">{calculation.swrMultiplier}×</span> yearly expenses
+            </p>
+          </Stat>
         </div>
 
-        <div className="glass-card rounded-2xl p-5 hover-lift">
-          <div className="flex items-center justify-between text-muted-foreground text-xs font-medium uppercase tracking-wider mb-2">
-            <span>Monthly Passive Income</span>
-            <ArrowUpRight className="h-4 w-4 text-accent" />
-          </div>
-          <div className="text-2xl sm:text-3xl font-bold font-mono text-foreground tracking-tight">
-            {formatCurrency(currentMonthlyPassiveIncome)}
-          </div>
-          <p className="text-xs text-muted-foreground mt-1">
-            Generated right now at {parameters.safeWithdrawalRate}% SWR
-          </p>
+        <div className="panel p-6">
+          <Stat label="Portfolio" value={inrShort(parameters.currentPortfolio)}>
+            <p className="mt-3 text-[13px] text-muted-foreground">
+              Age <span className="num">{parameters.currentAge}</span> today
+            </p>
+          </Stat>
         </div>
 
-        <div className="glass-card rounded-2xl p-5 hover-lift">
-          <div className="flex items-center justify-between text-muted-foreground text-xs font-medium uppercase tracking-wider mb-2">
-            <span>Projected FIRE Date</span>
-            <Calendar className="h-4 w-4 text-chart-4" />
-          </div>
-          <div className="text-2xl sm:text-3xl font-bold font-mono text-foreground tracking-tight">
-            {isFireAchieved ? 'Achieved' : projectedFireDate}
-          </div>
-          <p className="text-xs text-muted-foreground mt-1">
-            {isFireAchieved ? 'Living in Freedom' : `At Age ${projectedFireAge}`}
-          </p>
+        <div className="panel p-6">
+          <Stat label="Passive income" value={inrShort(currentMonthlyPassiveIncome)}>
+            <p className="mt-3 text-[13px] text-muted-foreground">
+              a month at <span className="num">{parameters.safeWithdrawalRate}%</span> SWR
+            </p>
+          </Stat>
         </div>
       </div>
     </div>

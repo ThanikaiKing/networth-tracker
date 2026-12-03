@@ -3,71 +3,54 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Flame, LayoutDashboard } from 'lucide-react';
+import { cn } from '@/lib/utils';
+
+const NAV = [
+  { href: '/', label: 'Overview' },
+  { href: '/fire', label: 'FIRE' },
+];
 
 export const Header: React.FC = () => {
   const pathname = usePathname();
 
-  const isHome = pathname === '/';
-  const isFire = pathname === '/fire';
-
   return (
-    <header className="sticky top-0 z-50 bg-card/90 backdrop-blur-md border-b border-border shadow-xs">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between items-center h-16">
+    <header className="sticky top-0 z-50 border-b border-border bg-background/90 backdrop-blur-sm">
+      <div className="mx-auto flex h-14 max-w-[1440px] items-center gap-8 px-4 sm:px-8">
+        <Link href="/" className="flex items-center gap-2 rounded-md text-foreground">
+          <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+            <rect width="20" height="20" rx="6" fill="#232325" />
+            <path
+              d="M4.5 13.5 L8 10 L10.5 12 L15.5 6.5"
+              fill="none"
+              stroke="#e9a23b"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          <span className="text-[15px] font-medium">Networth Atlas</span>
+        </Link>
 
-          {/* Wordmark */}
-          <Link href="/" className="group flex flex-col justify-center">
-            <h1 className="text-xl leading-none tracking-tight text-foreground transition-opacity group-hover:opacity-80">
-              <span
-                className="font-display italic font-semibold"
-                style={{ fontFamily: 'var(--font-display)', fontSize: '1.35rem' }}
+        <nav aria-label="Primary" className="flex items-center gap-1">
+          {NAV.map((item) => {
+            const active = pathname === item.href;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={active ? 'page' : undefined}
+                className={cn(
+                  'flex h-8 items-center rounded-lg px-3 text-[13px] transition-colors',
+                  active
+                    ? 'bg-muted text-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]'
+                    : 'text-muted-foreground hover:text-foreground'
+                )}
               >
-                NetWorth
-              </span>
-              <span className="text-muted-foreground font-light ml-1.5 text-base not-italic">
-                Atlas
-              </span>
-            </h1>
-            <p className="text-[10px] text-muted-foreground/60 uppercase tracking-[0.18em] mt-0.5 font-sans">
-              Financial Journey Tracker
-            </p>
-          </Link>
-
-          {/* Center Navigation Bar */}
-          <nav className="flex items-center gap-1 sm:gap-2 bg-secondary/50 p-1 rounded-2xl border border-border/80">
-            <Link
-              href="/"
-              className={`flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all ${
-                isHome
-                  ? 'bg-card text-foreground font-semibold shadow-xs'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <LayoutDashboard className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-              <span>Financial Overview</span>
-            </Link>
-
-            <Link
-              href="/fire"
-              className={`flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all ${
-                isFire
-                  ? 'bg-primary text-primary-foreground font-semibold shadow-xs'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <Flame className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${isFire ? 'text-primary-foreground' : 'text-accent'}`} />
-              <span>FIRE & Freedom</span>
-            </Link>
-          </nav>
-
-          {/* Live indicator */}
-          <div className="flex items-center gap-2">
-            <div className="w-1.5 h-1.5 rounded-full bg-primary animate-dot-pulse" />
-            <span className="text-xs text-muted-foreground font-medium hidden sm:inline">Live</span>
-          </div>
-
-        </div>
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
       </div>
     </header>
   );

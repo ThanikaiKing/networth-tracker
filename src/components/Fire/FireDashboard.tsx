@@ -16,7 +16,7 @@ import { FireChart } from './FireChart';
 import { FireControls } from './FireControls';
 import { FireMilestones } from './FireMilestones';
 import { WifeReassuranceSection } from './WifeReassuranceSection';
-import { SkeletonChart } from '@/components/common/LoadingSpinner';
+import { SkeletonCard, SkeletonChart } from '@/components/common/LoadingSpinner';
 import { ErrorDisplay } from '@/components/common/ErrorBoundary';
 
 export const FireDashboard: React.FC = () => {
@@ -68,13 +68,15 @@ export const FireDashboard: React.FC = () => {
 
   if (loading && !hasInitializedWithLive) {
     return (
-      <div className="space-y-8 animate-fade-up">
-        <div className="h-48 rounded-3xl bg-muted/40 animate-pulse border border-border" />
-        <SkeletonChart className="h-96" />
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="h-64 rounded-3xl bg-muted/30 animate-pulse border border-border" />
-          <div className="h-64 rounded-3xl bg-muted/30 animate-pulse border border-border" />
+      <div className="flex flex-col gap-4">
+        <div className="skeleton h-24 w-full max-w-xl" />
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
+          <SkeletonCard className="lg:col-span-2" />
+          <SkeletonCard />
+          <SkeletonCard />
+          <SkeletonCard />
         </div>
+        <SkeletonChart className="h-[480px]" />
       </div>
     );
   }
@@ -90,8 +92,7 @@ export const FireDashboard: React.FC = () => {
   }
 
   return (
-    <div className="space-y-8 pb-16">
-      {/* Dynamic Hero Section */}
+    <div className="rise-in">
       {!isAccumulationMode ? (
         <PostFireHero
           calculation={calculation}
@@ -106,34 +107,37 @@ export const FireDashboard: React.FC = () => {
         />
       )}
 
-      {/* Main Visual Chart */}
-      {!isAccumulationMode ? (
-        <PostFireGrowthChart calculation={calculation} />
-      ) : (
-        <FireChart calculation={calculation} />
-      )}
+      <div className="mt-4">
+        {!isAccumulationMode ? (
+          <PostFireGrowthChart calculation={calculation} />
+        ) : (
+          <FireChart calculation={calculation} />
+        )}
+      </div>
 
-      {/* 5-Tier Milestone Spectrum */}
-      <FireMilestones calculation={calculation} />
+      <section className="mt-16">
+        <FireMilestones calculation={calculation} />
+      </section>
 
-      {/* Dynamic Variable Knobs */}
-      <FireControls
-        parameters={parameters}
-        onParametersChange={setParameters}
-        liveTotalInvestmentValue={liveTotalInvestmentValue}
-      />
+      <section className="mt-16">
+        <FireControls
+          parameters={parameters}
+          onParametersChange={setParameters}
+          liveTotalInvestmentValue={liveTotalInvestmentValue}
+        />
+      </section>
 
-      {/* Post-FIRE Freedom Metrics (Simulator & Surplus Engine) */}
-      <PostFireFreedomMetrics calculation={calculation} />
+      <section className="mt-16">
+        <PostFireFreedomMetrics calculation={calculation} />
+      </section>
 
-      {/* Market Crash & Anti-Fragility Stress-Test */}
-      <PostFireStressTest calculation={calculation} />
+      <section className="mt-16">
+        <PostFireStressTest calculation={calculation} />
+      </section>
 
-      {/* Humorous Wife Reassurance Section */}
-      <WifeReassuranceSection
-        parameters={parameters}
-        calculation={calculation}
-      />
+      <section className="mt-16">
+        <WifeReassuranceSection parameters={parameters} calculation={calculation} />
+      </section>
     </div>
   );
 };

@@ -76,7 +76,7 @@ export function calculateFire(params: FireParameters): FireCalculationResult {
     {
       type: 'coast',
       title: 'Coast FIRE',
-      tagline: 'Zero Future Savings Required',
+      tagline: 'No further savings needed',
       description: `Invested corpus today will compound to full FIRE at age ${targetRetirementAge} without adding another rupee.`,
       targetCorpus: coastFireNumber,
       monthlyExpense: Math.round(effectiveMonthlyExpense),
@@ -92,7 +92,7 @@ export function calculateFire(params: FireParameters): FireCalculationResult {
     {
       type: 'barista',
       title: 'Barista FIRE',
-      tagline: 'Semi-Retirement / Passion Work',
+      tagline: 'Semi-retired, with part-time or passion work',
       description: '50% of living expenses covered by investments; remaining 50% from passion projects or low-stress work.',
       targetCorpus: baristaFireNumber,
       monthlyExpense: Math.round(effectiveMonthlyExpense * 0.5),
@@ -108,7 +108,7 @@ export function calculateFire(params: FireParameters): FireCalculationResult {
     {
       type: 'lean',
       title: 'Lean FIRE',
-      tagline: 'Essential Survival Freedom',
+      tagline: 'Essentials covered',
       description: 'Covers 75% of your current budget. Guarantees complete baseline independence and security.',
       targetCorpus: leanFireNumber,
       monthlyExpense: Math.round(effectiveMonthlyExpense * 0.75),
@@ -124,7 +124,7 @@ export function calculateFire(params: FireParameters): FireCalculationResult {
     {
       type: 'standard',
       title: 'Standard FIRE',
-      tagline: 'Complete Lifestyle Independence',
+      tagline: 'The current lifestyle, fully covered',
       description: 'Fully sustains 100% of your current lifestyle indefinitely with complete work optionality.',
       targetCorpus: standardFireNumber,
       monthlyExpense: Math.round(effectiveMonthlyExpense),
@@ -137,7 +137,7 @@ export function calculateFire(params: FireParameters): FireCalculationResult {
     {
       type: 'fat',
       title: 'Fat FIRE',
-      tagline: 'Abundance & Luxury Freedom',
+      tagline: 'Room for a lavish lifestyle',
       description: 'Provides 130% of current expenses with generous buffers for luxury travel, upgrades, and gifts.',
       targetCorpus: fatFireNumber,
       monthlyExpense: Math.round(effectiveMonthlyExpense * 1.3),
@@ -311,8 +311,8 @@ function runStressTest(
       : 5;
 
   const safetyMessage = isStillSafe
-    ? `Safe & Resilient: Even after a ${dropPercent}% crash, your withdrawal rate rises to only ${newWithdrawalRate.toFixed(1)}%, well within sustainable recovery limits.`
-    : `Caution: A ${dropPercent}% drawdown pushes withdrawal rate to ${newWithdrawalRate.toFixed(1)}%. Temporarily trimming discretionary expenses by 15% would restore complete safety.`;
+    ? `After a ${dropPercent}% drop the withdrawal rate rises to ${newWithdrawalRate.toFixed(1)}%, still within a sustainable range while markets recover.`
+    : `A ${dropPercent}% drop pushes the withdrawal rate to ${newWithdrawalRate.toFixed(1)}%. Trimming discretionary spending by 15% for a while brings it back into range.`;
 
   return {
     scenarioName,

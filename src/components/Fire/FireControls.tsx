@@ -1,11 +1,13 @@
-// FireControls - Dynamic interactive control panel with sliders, presets, and synchronized inputs
+// FireControls — the assumptions behind every figure on the FIRE page
 
 'use client';
 
 import React, { useState } from 'react';
+import { RotateCcw } from 'lucide-react';
 import { FireParameters } from '@/lib/fireTypes';
-import { formatCurrency, formatCurrencyShort } from '@/lib/utils';
-import { RotateCcw, Sliders, Calendar, Percent, Wallet, DollarSign } from 'lucide-react';
+import { SectionHeader, Segmented, rangeFill } from '@/components/ui/primitives';
+import { inr, inrShort } from '@/lib/format';
+import { cn } from '@/lib/utils';
 
 interface FireControlsProps {
   parameters: FireParameters;
@@ -13,362 +15,256 @@ interface FireControlsProps {
   liveTotalInvestmentValue: number;
 }
 
+const Field: React.FC<{
+  label: string;
+  htmlFor?: string;
+  aside?: React.ReactNode;
+  footer?: React.ReactNode;
+  children: React.ReactNode;
+}> = ({ label, htmlFor, aside, footer, children }) => (
+  <div className="flex flex-col bg-card p-6">
+    <div className="flex min-h-7 items-center justify-between gap-3">
+      <label htmlFor={htmlFor} className="text-[13px] text-muted-foreground">
+        {label}
+      </label>
+      {aside}
+    </div>
+    <div className="mt-3">{children}</div>
+    {footer && <div className="mt-auto pt-3 text-[13px] text-muted-foreground">{footer}</div>}
+  </div>
+);
+
+const MoneyInput: React.FC<{ id: string; value: number; onChange: (v: number) => void }> = ({
+  id,
+  value,
+  onChange,
+}) => (
+  <div className="relative">
+    <span className="num pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">₹</span>
+    <input
+      id={id}
+      type="number"
+      inputMode="numeric"
+      value={value || ''}
+      placeholder="0"
+      onChange={(e) => onChange(Number(e.target.value))}
+      className="field pl-8"
+    />
+  </div>
+);
+
 export const FireControls: React.FC<FireControlsProps> = ({
   parameters,
   onParametersChange,
   liveTotalInvestmentValue,
 }) => {
-  // Expense mode: 'monthly' or 'yearly'
   const [expenseMode, setExpenseMode] = useState<'monthly' | 'yearly'>('monthly');
-
   const isCustomPortfolio = parameters.currentPortfolio !== liveTotalInvestmentValue;
+  const set = (patch: Partial<FireParameters>) => onParametersChange({ ...parameters, ...patch });
 
-  const handleMonthlyExpenseChange = (amount: number) => {
-    const validAmount = Math.max(0, amount);
-    onParametersChange({
-      ...parameters,
-      monthlyExpense: validAmount,
-      yearlyExpense: validAmount * 12,
-    });
-  };
+  const realReturn =
+    ((1 + parameters.expectedAnnualReturn / 100) / (1 + parameters.inflationRate / 100) - 1) * 100;
 
-  const handleYearlyExpenseChange = (amount: number) => {
-    const validAmount = Math.max(0, amount);
-    onParametersChange({
-      ...parameters,
-      yearlyExpense: validAmount,
-      monthlyExpense: Math.round(validAmount / 12),
-    });
-  };
+  const swrPresets = [
+    { value: 2.5, label: '40×' },
+    { value: 3.33, label: '30×' },
+    { value: 4.0, label: '25×' },
+  ];
+  const swrPreset = swrPresets.find((p) => Math.abs(parameters.safeWithdrawalRate - p.value) < 0.05)?.value ?? -1;
 
-  const handlePortfolioChange = (amount: number) => {
-    onParametersChange({
-      ...parameters,
-      currentPortfolio: Math.max(0, amount),
-    });
-  };
-
-  const handleResetToLive = () => {
-    onParametersChange({
-      ...parameters,
-      currentPortfolio: liveTotalInvestmentValue,
-    });
-  };
+  const returnPresets = [
+    { value: 10, label: 'Conservative 10%' },
+    { value: 13, label: 'Standard 13%' },
+    { value: 15, label: 'Aggressive 15%' },
+  ];
 
   return (
-    <div className="glass-card rounded-3xl p-6 sm:p-8 hover-lift">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
-        <div className="flex items-center gap-2.5">
-          <span className="p-2 rounded-xl bg-primary/10 text-primary">
-            <Sliders className="h-5 w-5" />
-          </span>
-          <div>
-            <h2
-              className="text-xl font-semibold text-foreground font-display"
-              style={{ fontFamily: 'var(--font-display)' }}
-            >
-              Interactive Variable Knobs
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Adjust parameters in real time to simulate different financial scenarios
-            </p>
-          </div>
-        </div>
+    <div>
+      <SectionHeader
+        title="Assumptions"
+        description="Change any input and every figure on this page follows"
+        actions={
+          isCustomPortfolio && (
+            <button onClick={() => set({ currentPortfolio: liveTotalInvestmentValue })} className="btn btn-secondary">
+              <RotateCcw className="h-4 w-4" strokeWidth={1.5} />
+              Use sheet value, {inrShort(liveTotalInvestmentValue)}
+            </button>
+          )
+        }
+      />
 
-        {isCustomPortfolio && (
-          <button
-            onClick={handleResetToLive}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-accent/15 text-accent hover:bg-accent/25 transition-all self-start sm:self-auto"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Reset to Live Portfolio ({formatCurrencyShort(liveTotalInvestmentValue)})
-          </button>
-        )}
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {/* Knob 1: Current Portfolio */}
-        <div className="space-y-2.5 p-4 rounded-2xl bg-secondary/30 border border-border/70">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <Wallet className="h-3.5 w-3.5 text-primary" />
-              Starting Portfolio
-            </label>
-            <span
-              className={`text-[10px] font-mono px-2 py-0.5 rounded-full ${
-                isCustomPortfolio
-                  ? 'bg-accent/20 text-accent font-semibold'
-                  : 'bg-primary/15 text-primary font-medium'
-              }`}
-            >
-              {isCustomPortfolio ? 'Custom Value' : 'Live Sync'}
+      <div className="mt-6 grid grid-cols-1 gap-px overflow-hidden rounded-2xl border border-border bg-border md:grid-cols-2 lg:grid-cols-3">
+        <Field
+          label="Starting portfolio"
+          htmlFor="fire-portfolio"
+          aside={
+            <span className="inline-flex items-center gap-2 text-[13px] text-secondary-foreground">
+              <span className={cn('dot', isCustomPortfolio ? 'bg-accent' : 'bg-positive')} />
+              {isCustomPortfolio ? 'Custom' : 'From sheet'}
             </span>
-          </div>
-
-          <div className="relative">
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground font-mono text-sm">
-              ₹
+          }
+          footer={
+            <span className="flex justify-between">
+              <span>Invested per sheet</span>
+              <span className="num text-secondary-foreground">{inr(liveTotalInvestmentValue)}</span>
             </span>
-            <input
-              type="number"
-              value={parameters.currentPortfolio || ''}
-              onChange={(e) => handlePortfolioChange(Number(e.target.value))}
-              className="w-full pl-8 pr-3 py-2 rounded-xl bg-card border border-border text-foreground font-mono font-bold text-lg focus:outline-none focus:ring-2 focus:ring-primary/40"
-              placeholder="0"
+          }
+        >
+          <MoneyInput
+            id="fire-portfolio"
+            value={parameters.currentPortfolio}
+            onChange={(v) => set({ currentPortfolio: Math.max(0, v) })}
+          />
+        </Field>
+
+        <Field
+          label="Living expenses"
+          htmlFor="fire-expenses"
+          aside={
+            <Segmented
+              label="Expense period"
+              className="-my-1"
+              options={[
+                { value: 'monthly', label: 'Monthly' },
+                { value: 'yearly', label: 'Yearly' },
+              ]}
+              value={expenseMode}
+              onChange={setExpenseMode}
             />
-          </div>
-
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Live Investments:</span>
-            <span className="font-mono font-medium text-foreground">
-              {formatCurrency(liveTotalInvestmentValue)}
+          }
+          footer={
+            <span className="flex justify-between">
+              <span>{expenseMode === 'monthly' ? 'Per year' : 'Per month'}</span>
+              <span className="num text-secondary-foreground">
+                {expenseMode === 'monthly' ? inr(parameters.yearlyExpense) : inr(parameters.monthlyExpense)}
+              </span>
             </span>
-          </div>
-        </div>
+          }
+        >
+          {expenseMode === 'monthly' ? (
+            <MoneyInput
+              id="fire-expenses"
+              value={parameters.monthlyExpense}
+              onChange={(v) => {
+                const m = Math.max(0, v);
+                set({ monthlyExpense: m, yearlyExpense: m * 12 });
+              }}
+            />
+          ) : (
+            <MoneyInput
+              id="fire-expenses"
+              value={parameters.yearlyExpense}
+              onChange={(v) => {
+                const y = Math.max(0, v);
+                set({ yearlyExpense: y, monthlyExpense: Math.round(y / 12) });
+              }}
+            />
+          )}
+        </Field>
 
-        {/* Knob 2: Lifestyle Expenses (Synchronized Monthly/Yearly) */}
-        <div className="space-y-2.5 p-4 rounded-2xl bg-secondary/30 border border-border/70">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <DollarSign className="h-3.5 w-3.5 text-accent" />
-              Living Expenses
-            </label>
-            {/* Monthly / Yearly Toggle */}
-            <div className="flex bg-muted/60 p-0.5 rounded-lg border border-border/60">
-              <button
-                onClick={() => setExpenseMode('monthly')}
-                className={`px-2 py-0.5 text-[10px] font-medium rounded-md transition-all ${
-                  expenseMode === 'monthly'
-                    ? 'bg-card text-foreground font-bold shadow-xs'
-                    : 'text-muted-foreground'
-                }`}
-              >
-                Monthly
-              </button>
-              <button
-                onClick={() => setExpenseMode('yearly')}
-                className={`px-2 py-0.5 text-[10px] font-medium rounded-md transition-all ${
-                  expenseMode === 'yearly'
-                    ? 'bg-card text-foreground font-bold shadow-xs'
-                    : 'text-muted-foreground'
-                }`}
-              >
-                Yearly
-              </button>
-            </div>
-          </div>
-
-          <div className="relative">
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground font-mono text-sm">
-              ₹
+        <Field
+          label="Safe withdrawal rate"
+          htmlFor="fire-swr"
+          aside={
+            <span className="num text-foreground">
+              {parameters.safeWithdrawalRate.toFixed(2)}%
+              <span className="ml-2 text-muted-foreground">{Math.round(100 / parameters.safeWithdrawalRate)}×</span>
             </span>
-            {expenseMode === 'monthly' ? (
-              <input
-                type="number"
-                value={parameters.monthlyExpense || ''}
-                onChange={(e) => handleMonthlyExpenseChange(Number(e.target.value))}
-                className="w-full pl-8 pr-3 py-2 rounded-xl bg-card border border-border text-foreground font-mono font-bold text-lg focus:outline-none focus:ring-2 focus:ring-primary/40"
-              />
-            ) : (
-              <input
-                type="number"
-                value={parameters.yearlyExpense || ''}
-                onChange={(e) => handleYearlyExpenseChange(Number(e.target.value))}
-                className="w-full pl-8 pr-3 py-2 rounded-xl bg-card border border-border text-foreground font-mono font-bold text-lg focus:outline-none focus:ring-2 focus:ring-primary/40"
-              />
-            )}
-          </div>
-
-          {/* Corresponding other period indicator */}
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>
-              {expenseMode === 'monthly' ? 'Annual Total:' : 'Monthly Equivalent:'}
-            </span>
-            <span className="font-mono font-medium text-foreground">
-              {expenseMode === 'monthly'
-                ? formatCurrency(parameters.yearlyExpense)
-                : `${formatCurrency(parameters.monthlyExpense)}/mo`}
-            </span>
-          </div>
-        </div>
-
-        {/* Knob 3: Safe Withdrawal Rate (SWR) */}
-        <div className="space-y-2.5 p-4 rounded-2xl bg-secondary/30 border border-border/70">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <Percent className="h-3.5 w-3.5 text-chart-2" />
-              Safe Withdrawal Rate (SWR)
-            </label>
-            <span className="text-xs font-mono font-bold text-chart-2">
-              {parameters.safeWithdrawalRate.toFixed(2)}% ({Math.round(100 / parameters.safeWithdrawalRate)}x Rule)
-            </span>
-          </div>
-
+          }
+          footer={
+            <Segmented
+              label="Withdrawal presets"
+              options={swrPresets}
+              value={swrPreset}
+              onChange={(v) => set({ safeWithdrawalRate: v })}
+            />
+          }
+        >
           <input
+            id="fire-swr"
             type="range"
             min={2.5}
             max={5.0}
             step={0.1}
             value={parameters.safeWithdrawalRate}
-            onChange={(e) =>
-              onParametersChange({
-                ...parameters,
-                safeWithdrawalRate: parseFloat(e.target.value),
-              })
-            }
-            className="w-full accent-chart-2 h-2 bg-muted rounded-lg cursor-pointer"
+            onChange={(e) => set({ safeWithdrawalRate: parseFloat(e.target.value) })}
+            className="range"
+            style={rangeFill(parameters.safeWithdrawalRate, 2.5, 5)}
           />
+        </Field>
 
-          <div className="flex justify-between gap-1 pt-1">
-            {[
-              { label: '40x (2.5%)', val: 2.5 },
-              { label: '30x (3.3%)', val: 3.33 },
-              { label: '25x (4.0%)', val: 4.0 },
-            ].map((p) => (
-              <button
-                key={p.val}
-                onClick={() =>
-                  onParametersChange({
-                    ...parameters,
-                    safeWithdrawalRate: p.val,
-                  })
-                }
-                className={`text-[10px] px-2 py-0.5 rounded-md font-medium transition-all ${
-                  Math.abs(parameters.safeWithdrawalRate - p.val) < 0.1
-                    ? 'bg-chart-2 text-white font-bold'
-                    : 'bg-muted/70 text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Knob 4: Expected Annual Return */}
-        <div className="space-y-2.5 p-4 rounded-2xl bg-secondary/30 border border-border/70">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <Percent className="h-3.5 w-3.5 text-primary" />
-              Expected Annual Return
-            </label>
-            <span className="text-xs font-mono font-bold text-primary">
-              {parameters.expectedAnnualReturn.toFixed(1)}%
-            </span>
-          </div>
-
+        <Field
+          label="Expected return a year"
+          htmlFor="fire-return"
+          aside={<span className="num text-foreground">{parameters.expectedAnnualReturn.toFixed(1)}%</span>}
+          footer={
+            <Segmented
+              label="Return presets"
+              options={returnPresets}
+              value={returnPresets.some((p) => p.value === parameters.expectedAnnualReturn) ? parameters.expectedAnnualReturn : -1}
+              onChange={(v) => set({ expectedAnnualReturn: v })}
+            />
+          }
+        >
           <input
+            id="fire-return"
             type="range"
             min={6.0}
             max={18.0}
             step={0.5}
             value={parameters.expectedAnnualReturn}
-            onChange={(e) =>
-              onParametersChange({
-                ...parameters,
-                expectedAnnualReturn: parseFloat(e.target.value),
-              })
-            }
-            className="w-full accent-primary h-2 bg-muted rounded-lg cursor-pointer"
+            onChange={(e) => set({ expectedAnnualReturn: parseFloat(e.target.value) })}
+            className="range"
+            style={rangeFill(parameters.expectedAnnualReturn, 6, 18)}
           />
+        </Field>
 
-          <div className="flex justify-between gap-1 pt-1">
-            {[
-              { label: 'Conservative (10%)', val: 10.0 },
-              { label: 'Standard (13%)', val: 13.0 },
-              { label: 'Aggressive (15%)', val: 15.0 },
-            ].map((p) => (
-              <button
-                key={p.val}
-                onClick={() =>
-                  onParametersChange({
-                    ...parameters,
-                    expectedAnnualReturn: p.val,
-                  })
-                }
-                className={`text-[10px] px-2 py-0.5 rounded-md font-medium transition-all ${
-                  parameters.expectedAnnualReturn === p.val
-                    ? 'bg-primary text-primary-foreground font-bold'
-                    : 'bg-muted/70 text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Knob 5: Expected Inflation Rate */}
-        <div className="space-y-2.5 p-4 rounded-2xl bg-secondary/30 border border-border/70">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <Percent className="h-3.5 w-3.5 text-accent" />
-              Inflation Rate
-            </label>
-            <span className="text-xs font-mono font-bold text-accent">
-              {parameters.inflationRate.toFixed(1)}%
+        <Field
+          label="Inflation a year"
+          htmlFor="fire-inflation"
+          aside={<span className="num text-foreground">{parameters.inflationRate.toFixed(1)}%</span>}
+          footer={
+            <span className="flex justify-between">
+              <span>Real return after inflation</span>
+              <span className="num text-secondary-foreground">{realReturn.toFixed(2)}%</span>
             </span>
-          </div>
-
+          }
+        >
           <input
+            id="fire-inflation"
             type="range"
             min={3.0}
             max={10.0}
             step={0.5}
             value={parameters.inflationRate}
-            onChange={(e) =>
-              onParametersChange({
-                ...parameters,
-                inflationRate: parseFloat(e.target.value),
-              })
-            }
-            className="w-full accent-accent h-2 bg-muted rounded-lg cursor-pointer"
+            onChange={(e) => set({ inflationRate: parseFloat(e.target.value) })}
+            className="range"
+            style={rangeFill(parameters.inflationRate, 3, 10)}
           />
+        </Field>
 
-          <div className="flex items-center justify-between text-xs text-muted-foreground pt-1">
-            <span>Real Net Return:</span>
-            <span className="font-mono font-bold text-foreground">
-              {(((1 + parameters.expectedAnnualReturn / 100) / (1 + parameters.inflationRate / 100) - 1) * 100).toFixed(2)}%
+        <Field
+          label="Current age"
+          htmlFor="fire-age"
+          aside={<span className="num text-foreground">{parameters.currentAge}</span>}
+          footer={
+            <span className="flex justify-between">
+              <span>Target retirement age</span>
+              <span className="num text-secondary-foreground">{parameters.targetRetirementAge}</span>
             </span>
-          </div>
-        </div>
-
-        {/* Knob 6: Age Horizons & Savings */}
-        <div className="space-y-2.5 p-4 rounded-2xl bg-secondary/30 border border-border/70">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <Calendar className="h-3.5 w-3.5 text-chart-4" />
-              Current Age / Horizon
-            </label>
-            <span className="text-xs font-mono font-bold text-chart-4">
-              Age {parameters.currentAge}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-muted-foreground">Age:</span>
-            <input
-              type="range"
-              min={20}
-              max={70}
-              value={parameters.currentAge}
-              onChange={(e) =>
-                onParametersChange({
-                  ...parameters,
-                  currentAge: parseInt(e.target.value),
-                })
-              }
-              className="w-full accent-chart-4 h-2 bg-muted rounded-lg cursor-pointer"
-            />
-          </div>
-
-          <div className="flex items-center justify-between text-xs text-muted-foreground pt-1">
-            <span>Target Horizon Age:</span>
-            <span className="font-mono font-medium text-foreground">
-              Age {parameters.targetRetirementAge}
-            </span>
-          </div>
-        </div>
+          }
+        >
+          <input
+            id="fire-age"
+            type="range"
+            min={20}
+            max={70}
+            value={parameters.currentAge}
+            onChange={(e) => set({ currentAge: parseInt(e.target.value) })}
+            className="range"
+            style={rangeFill(parameters.currentAge, 20, 70)}
+          />
+        </Field>
       </div>
     </div>
   );
